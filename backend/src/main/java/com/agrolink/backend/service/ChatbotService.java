@@ -70,13 +70,20 @@ public class ChatbotService {
         Session session = sessions.computeIfAbsent(token, k -> new Session());
         message = message == null ? "" : message.trim();
 
-        // Global reset command
+        // Global reset — clear all state and return a fresh greeting immediately
         String lower = message.toLowerCase(Locale.ROOT);
-        if (lower.matches("(cancel|restart|reset|start over|başdan|yenidən).*")) {
+        boolean isReset = !message.isBlank() && lower.matches("(cancel|restart|reset|start.over|başdan|yenidən|sıfırla).*");
+        if (isReset) {
             session.state = State.IDLE;
             session.data.clear();
             session.searchResults = new ArrayList<>();
             session.llmHistory.clear();
+            String greeting = user.getRole() == UserRole.FARMER
+                    ? "Yenidən başladıq! 👋\n\nHansı məhsulu satmaq istəyirsiniz?"
+                    : "Yenidən başladıq! 👋\n\nHansı məhsulu axtarırsınız?";
+            session.addHistory("user", message);
+            session.addHistory("bot", greeting);
+            return new ChatDtos.ChatResponse(greeting, null, null);
         }
 
         session.addHistory("user", message);
@@ -173,6 +180,14 @@ public class ChatbotService {
             finalReply = (displayText.isBlank() ? "" : displayText + "\n\n") + actionResult.reply();
             actionType = actionResult.actionType();
             actionData = actionResult.actionData();
+            // Clear session so the next message starts a brand-new conversation
+            s.llmHistory.clear();
+            s.data.clear();
+            if ("LISTING_CREATED".equals(actionType)) {
+                finalReply += "\n\n---\nBaşqa elan yaratmaq üçün yeni məhsulun adını yazın.";
+            } else if ("ORDER_PLACED".equals(actionType)) {
+                finalReply += "\n\n---\nBaşqa məhsul axtarırsınızsa, adını yazın.";
+            }
         } else {
             finalReply = displayText.isBlank() ? llmReply : displayText;
         }
@@ -209,14 +224,16 @@ Azərbaycan dili lüğəti (bunları işlət):
 - əla = great / excellent
 - başlayaq = let's start
 
-Elan yaratmaq üçün bu 7 məlumatı ardıcıl topla (bir dəfəyə bir sual ver):
+Elan yaratmaq üçün bu 7 məlumatı ardıcıl topla:
 1. Məhsulun adı
 2. Kateqoriya (Tərəvəz / Meyvə / Taxıl / Süd məhsulları / Ət / Balıq / Digər)
 3. Mövcudluq: AVAILABLE_NOW (indi var) yoxsa UPCOMING_HARVEST (gözlənilir)
 4. Ümumi miqdar (kq)
 5. Minimum sifariş (kq)
-6. Fermer qiyməti (dollar/kq) — restoranlar 15%% çox ödəyir
+6. Fermer qiyməti (manat/kq) — restoranlar 15%% çox ödəyir
 7. Qısa təsvir
+
+⚠️ ƏSAS QAYDA: Hər dəfə YALNIZ BİR SUAL VER. Əvvəlki cavabı aldıqdan sonra növbəti sualı ver. Eyni anda 2 sual vermək YASAQDIR.
 
 NÜMUNƏ SÖHBƏT:
 User: salam
@@ -243,7 +260,7 @@ Sən: ✅ Elan yaradılır...
 Bütün məlumatlar toplanıb fermer TƏSDİQLƏDİKDƏN sonra DƏQIQ BU FORMATI çap et (başqa heç nə əlavə etmə, yalnız bu sətri):
 [[ACTION:{"type":"CREATE_LISTING","name":"...","category":"...","availability":"AVAILABLE_NOW","quantity":500,"minimumOrder":20,"price":2.50,"description":"...","photoUrl":""}]]
 
-Yalnız fermer təsdiqlədikdən sonra [[ACTION:...]] çap et. Hər dəfə bir sual ver. Qısa ve səmimi ol.
+Yalnız fermer təsdiqlədikdən sonra [[ACTION:...]] çap et. Hər dəfə YALNIZ BİR SUAL ver — əvvəlki cavabı almadan növbəti sualı vermə. Qısa və səmimi ol.
 """.formatted(user.getFullName(), user.getFullName());
     }
 
@@ -293,6 +310,7 @@ User: bəli
 Sən: ✅ Sifariş verilir...
 
 Sifariş üçün lazım olan məlumatlar: hansı məhsul, neçə kq (≥ minimum), çatdırılma üsulu.
+⚠️ ƏSAS QAYDA: Hər dəfə YALNIZ BİR SUAL ver. Əvvəlki cavabı almadan növbəti sualı vermə.
 İstifadəçi TƏSDİQLƏDİKDƏN sonra DƏQIQ BU FORMATI çap et:
 [[ACTION:{"type":"PLACE_ORDER","productId":1,"quantity":30,"delivery":"DIRECT_CONTACT"}]]
 
@@ -416,7 +434,7 @@ Yalnız istifadəçi bəli dedikdən sonra [[ACTION:...]] çap et. Qısa və sə
             if (price == null || price <= 0) return reply("Düzgün qiymət daxil edin (məs. `2.50`).", null, null);
             s.data.put("price", String.valueOf(price));
             s.state = State.F_DESCRIPTION;
-            return reply(String.format("Fermer qiyməti: **$%.2f/kg** → Restoran qiyməti: **$%.2f/kg**\n\nMəhsul haqqında qısa məlumat yazın:", price, price * 1.15), null, null);
+            return reply(String.format("Fermer qiyməti: **%.2f ₼/kq** → Restoran qiyməti: **%.2f ₼/kq**\n\nMəhsul haqqında qısa məlumat yazın:", price, price * 1.15), null, null);
         }
         if (s.state == State.F_DESCRIPTION) {
             if (msg.isBlank()) return reply("Qısa da olsa təsvir yazın.", null, null);
@@ -435,7 +453,7 @@ Yalnız istifadəçi bəli dedikdən sonra [[ACTION:...]] çap et. Qısa və sə
                     ProductDtos.CreateProductRequest req = buildCreateRequest(s.data);
                     ProductDtos.ProductResponse product = productService.createProduct(user, req);
                     s.state = State.IDLE; s.data.clear();
-                    return reply("✅ **Elan uğurla yaradıldı!**\n\n**" + product.name() + "** marketpleysdə dərc edildi!", "LISTING_CREATED", product);
+                    return reply("✅ Elan uğurla yaradıldı!\n\n**" + product.name() + "** marketpleysdə dərc edildi!\n\n---\nBaşqa elan yaratmaq istəyirsiniz? Yeni məhsulun adını yazın.", "LISTING_CREATED", product);
                 } catch (Exception e) {
                     s.state = State.IDLE;
                     return reply("❌ Xəta: " + e.getMessage(), null, null);
@@ -489,7 +507,7 @@ Yalnız istifadəçi bəli dedikdən sonra [[ACTION:...]] çap et. Qısa və sə
             s.data.put("productName", chosen.name());
             s.data.put("minOrder", String.valueOf(chosen.minimumOrderAmount()));
             s.state = State.R_QTY;
-            return reply(String.format("Seçdiniz: **%s** — $%.2f/kg\n\nNeçə kg sifariş etmək istəyirsiniz? (Minimum: %.0f kg)",
+            return reply(String.format("Seçdiniz: **%s** — %.2f ₼/kq\n\nNeçə kq sifariş etmək istəyirsiniz? (Minimum: %.0f kq)",
                     chosen.name(), chosen.restaurantPrice().doubleValue(), chosen.minimumOrderAmount()), null, null);
         }
         if (s.state == State.R_QTY) {
@@ -511,7 +529,7 @@ Yalnız istifadəçi bəli dedikdən sonra [[ACTION:...]] çap et. Qısa və sə
                 double qty = parseDouble(s.data.get("quantity"));
                 DeliveryChoice dc = DeliveryChoice.valueOf(delivery);
                 OrderDtos.PricePreviewResponse preview = orderService.previewPrice(new OrderDtos.PricePreviewRequest(pid, qty, dc));
-                return reply(String.format("💰 **Cəmi: $%.2f** (%.0f kg × $%.2f/kg)\n🚚 %s\n\nSifarişi vermək istəyirsiniz? (`bəli` / `xeyr`)",
+                return reply(String.format("💰 **Cəmi: %.2f ₼** (%.0f kq × %.2f ₼/kq)\n🚚 %s\n\nSifarişi vermək istəyirsiniz? (`bəli` / `xeyr`)",
                         preview.totalPrice().doubleValue(), qty, preview.finalUnitPrice().doubleValue(),
                         logistics ? "Partner logistika" : "Birbaşa əlaqə"), null, null);
             } catch (Exception e) {
@@ -527,7 +545,7 @@ Yalnız istifadəçi bəli dedikdən sonra [[ACTION:...]] çap et. Qısa və sə
                     DeliveryChoice dc = DeliveryChoice.valueOf(s.data.get("delivery"));
                     OrderDtos.OrderResponse order = orderService.placeOrder(user, new OrderDtos.PlaceOrderRequest(pid, qty, dc));
                     s.state = State.IDLE; s.data.clear(); s.searchResults = new ArrayList<>();
-                    return reply(String.format("✅ **Sifariş #%d yaradıldı!**\n📦 %s — %.0f kg\n💵 $%.2f\n\nDashboard-da ödəniş edin.",
+                    return reply(String.format("✅ Sifariş #%d yaradıldı!\n📦 %s — %.0f kq\n💰 %.2f ₼\n\nDashboard-da ödəniş edin.\n\n---\nBaşqa məhsul axtarırsınızsa, adını yazın.",
                             order.orderId(), order.productName(), order.quantity(), order.totalPrice().doubleValue()),
                             "ORDER_PLACED", order);
                 } catch (Exception e) {
@@ -554,9 +572,9 @@ Yalnız istifadəçi bəli dedikdən sonra [[ACTION:...]] çap et. Qısa və sə
                 "🌿 Məhsul: **" + data.get("name") + "**\n" +
                 "📂 Kateqoriya: " + data.get("category") + "\n" +
                 "✅ Status: " + (upcoming ? "Yığım gözlənilir" : "İndi mövcuddur") + "\n" +
-                "⚖️  Miqdar: " + data.get("quantity") + " kg\n" +
-                "📦 Min. sifariş: " + data.get("minOrder") + " kg\n" +
-                String.format("💵 Qiymət: $%s/kg", data.get("price")) + "\n\n" +
+                "⚧  Miqdar: " + data.get("quantity") + " kq\n" +
+                "📦 Min. sifariş: " + data.get("minOrder") + " kq\n" +
+                String.format("💰 Qiymət: %s ₼/kq", data.get("price")) + "\n\n" +
                 "Elanı dərc etmək istəyirsiniz? (`bəli` / `xeyr`)";
     }
 

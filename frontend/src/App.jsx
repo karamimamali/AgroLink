@@ -1283,13 +1283,19 @@ function App() {
               <button
                 type="button"
                 className="btn btn--ghost btn--sm"
-                onClick={() => {
+                onClick={async () => {
                   setChatMessages([])
-                  api('/chatbot/message', { method: 'POST', body: { message: '' } }, session.token)
-                    .then((d) => setChatMessages([{ role: 'bot', content: d.reply }]))
-                    .catch(() => {})
+                  setChatLoading(true)
+                  try {
+                    const data = await api('/chatbot/message', { method: 'POST', body: { message: 'yenidən başla' } }, session.token)
+                    setChatMessages([{ role: 'bot', content: data.reply }])
+                  } catch (e) {
+                    setChatMessages([{ role: 'bot', content: '👋 Yenidən başladıq!' }])
+                  } finally {
+                    setChatLoading(false)
+                  }
                 }}
-              >↺ Restart</button>
+              >↺ Yenidən başla</button>
             </div>
 
             <div className="chat-messages">
