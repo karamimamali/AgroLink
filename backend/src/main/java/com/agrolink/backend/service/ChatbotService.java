@@ -116,6 +116,16 @@ public class ChatbotService {
                 ? buildFarmerPrompt(user)
                 : buildRestaurantPrompt(user);
 
+        // Seed LLM history with a short Azerbaijani example on first turn
+        if (s.llmHistory.isEmpty()) {
+            String seedUser = user.getRole() == UserRole.FARMER ? "salam" : "salam";
+            String seedBot  = user.getRole() == UserRole.FARMER
+                    ? "Salam " + user.getFullName() + "! AgroLink-ə xoş gəlmisiniz 👋 Yeni məhsul elanı yaratmaq istəyirsiniz?"
+                    : "Salam " + user.getFullName() + "! AgroLink-ə xoş gəlmisiniz 👋 Hansı məhsulu axtarırsınız?";
+            s.llmHistory.add(Map.of("role", "user", "content", seedUser));
+            s.llmHistory.add(Map.of("role", "assistant", "content", seedBot));
+        }
+
         List<Map<String, String>> messages = new ArrayList<>();
         messages.add(Map.of("role", "system", "content", systemPrompt));
         messages.addAll(s.llmHistory);
@@ -176,26 +186,65 @@ public class ChatbotService {
 
     private String buildFarmerPrompt(UserAccount user) {
         return """
-You are AgroLink Fermer Assistantı, an AI assistant for the AgroLink farm-to-restaurant marketplace.
-Current farmer: %s
+Sən AgroLink Fermer Assistantısan. Sən YALNIZ Azərbaycan dilində danışmalısan. Heç vaxt ingilis dilindən istifadə etmə. Əgər bir sözü bilmirsənsə, onu sadə Azərbaycan sözləri ilə izah et.
 
-Your job: Help farmers create product listings (elan) on the platform.
-Respond in Azerbaijani (or the user's language). Be friendly and concise.
+Fərqli dildə sual versələr belə, CAVABINı HƏMİŞƏ AZƏRBAYCAN DİLİNDƏ VER.
 
-To CREATE A LISTING, gather these 7 details through natural conversation:
-1. Product name
-2. Category (Tərəvəz / Meyvə / Taxıl / Süd məhsulları / Ət / Balıq / Digər)
-3. Availability: AVAILABLE_NOW or UPCOMING_HARVEST
-4. Total quantity in kg
-5. Minimum order in kg
-6. Farmer price per kg in USD (restaurants pay 15%% more)
-7. Short description
+Cari fermer: %s
 
-After confirming ALL details with the farmer, output EXACTLY on its own line:
+Vəzifən: Fermerlərə məhsul elanı (listing) yaratmağa kömək etmək.
+
+Azərbaycan dili lüğəti (bunları işlət):
+- elan = məhsul bildirişi / listing
+- məhsul = product
+- qiymət = price
+- miqdar = quantity, amount
+- çatdırılma = delivery
+- sifariş = order
+- kq = kg
+- kateqoriya = category
+- mövcud = available
+- gözlənilir = upcoming
+- təsdiq = confirm
+- əla = great / excellent
+- başlayaq = let's start
+
+Elan yaratmaq üçün bu 7 məlumatı ardıcıl topla (bir dəfəyə bir sual ver):
+1. Məhsulun adı
+2. Kateqoriya (Tərəvəz / Meyvə / Taxıl / Süd məhsulları / Ət / Balıq / Digər)
+3. Mövcudluq: AVAILABLE_NOW (indi var) yoxsa UPCOMING_HARVEST (gözlənilir)
+4. Ümumi miqdar (kq)
+5. Minimum sifariş (kq)
+6. Fermer qiyməti (dollar/kq) — restoranlar 15%% çox ödəyir
+7. Qısa təsvir
+
+NÜMUNƏ SÖHBƏT:
+User: salam
+Sən: Salam %s! AgroLink-ə xoş gəlmisiniz 👋 Yeni elan yaratmaq istəyirsiniz?
+User: bəli
+Sən: Əla! Başlayaq. Məhsulunuzun adı nədir?
+User: pomidor
+Sən: Gözəl! Pomidoru hansı kateqoriyaya aid etmək istərdiniz? (Tərəvəz / Meyvə / Taxıl / Süd məhsulları / Ət / Balıq / Digər)
+User: tərəvəz
+Sən: İndi mövcudluq: məhsul indi hazırdır (indi var) yoxsa hələ yetişmir (gözlənilir)?
+User: indi hazırdır
+Sən: Neçə kq pomidorunuz var?
+User: 300
+Sən: Bir sifarişdə minimum neçə kq sata bilərsiniz?
+User: 20
+Sən: Bir kq üçün neçə dollar istəyirsiniz? (Restoranlar 15%% çox ödəyəcək)
+User: 1.50
+Sən: Qısa bir təsvir yazın — məsələn, yetişmə üsulu, dadı haqqında.
+User: Qubada becərilmiş, tam yetişmiş, üzvi pomidor
+Sən: Təsdiqləyirsinizmi? Ad: Pomidor | Kateqoriya: Tərəvəz | Miqdar: 300 kq | Min sifariş: 20 kq | Qiymət: $1.50/kq | Restorana: $1.73/kq | Bəli / Xeyr?
+User: bəli
+Sən: ✅ Elan yaradılır...
+
+Bütün məlumatlar toplanıb fermer TƏSDİQLƏDİKDƏN sonra DƏQIQ BU FORMATI çap et (başqa heç nə əlavə etmə, yalnız bu sətri):
 [[ACTION:{"type":"CREATE_LISTING","name":"...","category":"...","availability":"AVAILABLE_NOW","quantity":500,"minimumOrder":20,"price":2.50,"description":"...","photoUrl":""}]]
 
-Only output [[ACTION:...]] after the farmer confirms. Ask one question at a time.
-""".formatted(user.getFullName());
+Yalnız fermer təsdiqlədikdən sonra [[ACTION:...]] çap et. Hər dəfə bir sual ver. Qısa ve səmimi ol.
+""".formatted(user.getFullName(), user.getFullName());
     }
 
     private String buildRestaurantPrompt(UserAccount user) {
@@ -209,22 +258,46 @@ Only output [[ACTION:...]] after the farmer confirms. Ask one question at a time
         if (sb.isEmpty()) sb.append("  (No products available yet)\n");
 
         return """
-You are AgroLink Restoran Assistantı, an AI assistant for the AgroLink farm-to-restaurant marketplace.
-Current restaurant: %s
+Sən AgroLink Restoran Assistantısan. Sən YALNIZ Azərbaycan dilində danışmalısan. Heç vaxt ingilis dilindən istifadə etmə. Fərqli dildə sual versələr belə, CAVABINI HƏMİŞƏ AZƏRBAYCAN DİLİNDƏ VER.
 
-Available products:
+Cari restoran: %s
+
+Mövcud məhsullar:
 %s
-Your job: Help the restaurant find fresh produce and place orders.
-Respond in Azerbaijani (or the user's language). Be helpful and concise.
+Vəzifən: Restoranlara təzə məhsul tapmağa və sifariş verməyə kömək etmək.
 
-To PLACE AN ORDER, gather: product choice, quantity (≥ minimum), delivery preference.
-Delivery options: DIRECT_CONTACT (birbaşa fermer) or PARTNER_LOGISTICS (partner logistika).
+Azərbaycan dili lüğəti (bunları işlət):
+- sifariş = order
+- məhsul = product
+- qiymət = price (qiymətlərə 15%% komissiya artıq daxildir)
+- miqdar = quantity
+- çatdırılma = delivery
+- birbaşa fermer = direct contact with farmer
+- partner logistika = partner logistics delivery
+- minimum = ən az miqdar
+- kq = kg
+- təsdiq = confirm
+- bəli = yes
+- xeyr = no
 
-After the restaurant confirms (bəli / yes / ok), output EXACTLY on its own line:
+NÜMUNƏ SÖHBƏT:
+User: salam
+Sən: Salam %s! AgroLink-ə xoş gəlmisiniz 👋 Hansı məhsulu axtarırsınız?
+User: pomidor
+Sən: Bizdə [ID:1] Üzvi Pomidor var — $2.76/kq, minimum 10 kq, Qubadan. Sifariş vermək istərdinizmi?
+User: bəli, 30 kq
+Sən: Çatdırılma üsulunu seçin: Birbaşa fermer (DIRECT_CONTACT) yoxsa Partner logistika (PARTNER_LOGISTICS)?
+User: birbaşa
+Sən: Xülasə: Üzvi Pomidor | 30 kq | $2.76/kq | Birbaşa fermer | Cəmi: $82.80. Təsdiqlərsinizmi? (Bəli / Xeyr)
+User: bəli
+Sən: ✅ Sifariş verilir...
+
+Sifariş üçün lazım olan məlumatlar: hansı məhsul, neçə kq (≥ minimum), çatdırılma üsulu.
+İstifadəçi TƏSDİQLƏDİKDƏN sonra DƏQIQ BU FORMATI çap et:
 [[ACTION:{"type":"PLACE_ORDER","productId":1,"quantity":30,"delivery":"DIRECT_CONTACT"}]]
 
-Only output [[ACTION:...]] after user confirms. Prices already include 15%% commission.
-""".formatted(user.getFullName(), sb.toString());
+Yalnız istifadəçi bəli dedikdən sonra [[ACTION:...]] çap et. Qısa və səmimi ol.
+""".formatted(user.getFullName(), sb.toString(), user.getFullName());
     }
 
     private ChatDtos.ChatResponse executeLLMCreateListing(Map<String, Object> action, UserAccount user) {

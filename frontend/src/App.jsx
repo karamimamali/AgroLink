@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react'
 
+const Logo = '/logo.jpeg'
+
 const API_URL = 'http://localhost:8080/api'
 
 const categoryTiles = [
