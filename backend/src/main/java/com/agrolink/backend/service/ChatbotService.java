@@ -232,11 +232,11 @@ Sən: Neçə kq pomidorunuz var?
 User: 300
 Sən: Bir sifarişdə minimum neçə kq sata bilərsiniz?
 User: 20
-Sən: Bir kq üçün neçə dollar istəyirsiniz? (Restoranlar 15%% çox ödəyəcək)
+Sən: Bir kq üçün neçə manat istəyirsiniz? (Restoranlar 15%% çox ödəyəcək)
 User: 1.50
 Sən: Qısa bir təsvir yazın — məsələn, yetişmə üsulu, dadı haqqında.
 User: Qubada becərilmiş, tam yetişmiş, üzvi pomidor
-Sən: Təsdiqləyirsinizmi? Ad: Pomidor | Kateqoriya: Tərəvəz | Miqdar: 300 kq | Min sifariş: 20 kq | Qiymət: $1.50/kq | Restorana: $1.73/kq | Bəli / Xeyr?
+Sən: Təsdiqləyirsinizmi? Ad: Pomidor | Kateqoriya: Tərəvəz | Miqdar: 300 kq | Min sifariş: 20 kq | Qiymət: 1.50 ₼/kq | Restorana: 1.73 ₼/kq | Bəli / Xeyr?
 User: bəli
 Sən: ✅ Elan yaradılır...
 
@@ -251,7 +251,7 @@ Yalnız fermer təsdiqlədikdən sonra [[ACTION:...]] çap et. Hər dəfə bir s
         List<ProductDtos.ProductResponse> products = productService.getAllProducts();
         StringBuilder sb = new StringBuilder();
         for (ProductDtos.ProductResponse p : products) {
-            sb.append(String.format("  [ID:%d] %s | $%.2f/kg | Min:%.0fkg | %s | %s%n",
+            sb.append(String.format("  [ID:%d] %s | %.2f ₼/kq | Min:%.0fkq | %s | %s%n",
                     p.id(), p.name(), p.restaurantPrice().doubleValue(),
                     p.minimumOrderAmount(), p.category(), p.farmer().farmLocation()));
         }
@@ -269,7 +269,7 @@ Vəzifən: Restoranlara təzə məhsul tapmağa və sifariş verməyə kömək e
 Azərbaycan dili lüğəti (bunları işlət):
 - sifariş = order
 - məhsul = product
-- qiymət = price (qiymətlərə 15%% komissiya artıq daxildir)
+- qiymət = price (qiymətlərə 15%% komissiya artıq daxildir, manatla göstərilir)
 - miqdar = quantity
 - çatdırılma = delivery
 - birbaşa fermer = direct contact with farmer
@@ -284,11 +284,11 @@ NÜMUNƏ SÖHBƏT:
 User: salam
 Sən: Salam %s! AgroLink-ə xoş gəlmisiniz 👋 Hansı məhsulu axtarırsınız?
 User: pomidor
-Sən: Bizdə [ID:1] Üzvi Pomidor var — $2.76/kq, minimum 10 kq, Qubadan. Sifariş vermək istərdinizmi?
+Sən: Bizdə [ID:1] Üzvi Pomidor var — 2.76 ₼/kq, minimum 10 kq, Qubadan. Sifariş vermək istərdinizmi?
 User: bəli, 30 kq
 Sən: Çatdırılma üsulunu seçin: Birbaşa fermer (DIRECT_CONTACT) yoxsa Partner logistika (PARTNER_LOGISTICS)?
 User: birbaşa
-Sən: Xülasə: Üzvi Pomidor | 30 kq | $2.76/kq | Birbaşa fermer | Cəmi: $82.80. Təsdiqlərsinizmi? (Bəli / Xeyr)
+Sən: Xülasə: Üzvi Pomidor | 30 kq | 2.76 ₼/kq | Birbaşa fermer | Cəmi: 82.80 ₼. Təsdiqlərsinizmi? (Bəli / Xeyr)
 User: bəli
 Sən: ✅ Sifariş verilir...
 
@@ -319,8 +319,23 @@ Yalnız istifadəçi bəli dedikdən sonra [[ACTION:...]] çap et. Qısa və sə
                     "UPCOMING_HARVEST".equals(avail) ? LocalDate.now().plusWeeks(3) : null
             );
             ProductDtos.ProductResponse product = productService.createProduct(user, req);
-            return reply(String.format("✅ **Elan uğurla yaradıldı!**\n\n📦 **%s** (%s)\n💵 $%.2f/kg (restoran qiyməti)\n\nMarketpleysdə dərc edildi! Rəqiblərinizdən öndə olun! 🚀",
-                    product.name(), product.category(), product.restaurantPrice().doubleValue()),
+            String availability = product.availability() == ProductAvailability.UPCOMING_HARVEST
+                    ? "🕒 Gözlənilir" : "✅ İndi mövcuddur";
+            return reply(String.format(
+                    "✅ Elan uğurla yaradıldı!\n\n" +
+                    "📎 Ad: %s\n" +
+                    "🏷️ Kateqoriya: %s\n" +
+                    "📊 Miqdar: %.0f kq\n" +
+                    "📏 Min sifariş: %.0f kq\n" +
+                    "🔱 Mövcudluq: %s\n" +
+                    "💰 Fermer qiyməti: %.2f ₼/kq\n" +
+                    "🏦 Restoran qiyməti: %.2f ₼/kq\n\n" +
+                    "Marketpleysdə dərc edildi! 🚀",
+                    product.name(), product.category(),
+                    product.quantity(), product.minimumOrderAmount(),
+                    availability,
+                    product.farmerPrice().doubleValue(),
+                    product.restaurantPrice().doubleValue()),
                     "LISTING_CREATED", product);
         } catch (Exception e) {
             String msg = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
@@ -337,7 +352,11 @@ Yalnız istifadəçi bəli dedikdən sonra [[ACTION:...]] çap et. Qısa və sə
             OrderDtos.OrderResponse order = orderService.placeOrder(user,
                     new OrderDtos.PlaceOrderRequest(productId, quantity, dc));
             return reply(String.format(
-                    "✅ **Sifariş #%d yaradıldı!**\n\n📦 %s — %.0f kg\n💵 Cəmi: $%.2f\n\nDashboard-a keçərək ödənişi tamamlaya bilərsiniz.",
+                    "✅ Sifariş #%d yaradıldı!\n\n" +
+                    "📦 Məhsul: %s\n" +
+                    "📏 Miqdar: %.0f kq\n" +
+                    "💰 Cəmi: %.2f ₼\n\n" +
+                    "Dashboard-da ödənişi tamamlayın.",
                     order.orderId(), order.productName(), order.quantity(),
                     order.totalPrice().doubleValue()), "ORDER_PLACED", order);
         } catch (Exception e) {
@@ -453,7 +472,7 @@ Yalnız istifadəçi bəli dedikdən sonra [[ACTION:...]] çap et. Qısa və sə
             StringBuilder sb = new StringBuilder("Tapdım! **" + s.searchResults.size() + " nəticə** **\"" + msg + "\"** üçün:\n\n");
             for (int i = 0; i < s.searchResults.size(); i++) {
                 ProductDtos.ProductResponse p = s.searchResults.get(i);
-                sb.append(String.format("**%d.** %s — $%.2f/kg (min. %.0f kg)\n   📍 %s | ⭐ %.1f\n\n",
+                sb.append(String.format("**%d.** %s — %.2f ₼/kq (min. %.0f kq)\n   📍 %s | ⭐ %.1f\n\n",
                         i + 1, p.name(), p.restaurantPrice().doubleValue(), p.minimumOrderAmount(),
                         p.farmer().farmLocation(), p.farmer().rating()));
             }

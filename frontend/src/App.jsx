@@ -299,7 +299,7 @@ function App() {
       }, session.token)
       await api(`/orders/${order.orderId}/pay`, { method: 'POST' }, session.token)
       await loadRoleData()
-      setStatusMsg(`✅ Order placed & paid! #${order.orderId} — ${selectedProduct.name} (${quantity} kg) — $${order.totalPrice.toFixed(2)}`)
+      setStatusMsg(`✅ Sifariş verildi! #${order.orderId} — ${selectedProduct.name} (${quantity} kq) — ${order.totalPrice.toFixed(2)} ₼`)
       setView('dashboard')
     } catch (err) {
       setStatusMsg(err.message)
@@ -402,7 +402,8 @@ function App() {
       // Handle side effects
       if (data.actionType === 'LISTING_CREATED') {
         await loadMarketplace()
-        setStatusMsg('✅ New listing published to marketplace!')
+        setView('marketplace')
+        setStatusMsg('✅ Yeni elan marketpleysdə dərc edildi!')
       } else if (data.actionType === 'ORDER_PLACED') {
         await loadRoleData()
         setStatusMsg('✅ Order placed via chatbot!')
@@ -625,7 +626,7 @@ function App() {
                       <div className="product-card__footer">
                         <span className="product-card__loc">📍 {product.farmer?.farmLocation}</span>
                         <strong className="product-card__price">
-                          ${Number(product.restaurantPrice).toFixed(2)} / kg
+                          {Number(product.restaurantPrice).toFixed(2)} ₼ / kq
                         </strong>
                       </div>
                     </div>
@@ -689,7 +690,7 @@ function App() {
                 </div>
                 <div className="spec">
                   <span>Farmer price</span>
-                  <strong>${Number(selectedProduct.price).toFixed(2)} / kg</strong>
+                  <strong>{Number(selectedProduct.price).toFixed(2)} ₼ / kq</strong>
                 </div>
                 <div className="spec">
                   <span>Min. order</span>
@@ -742,23 +743,23 @@ function App() {
                   <div className="price-breakdown">
                     <div className="price-row">
                       <span>Farmer price</span>
-                      <strong>${Number(pricePreview.farmerUnitPrice).toFixed(2)} / kg</strong>
+                      <strong>{Number(pricePreview.farmerUnitPrice).toFixed(2)} ₼ / kq</strong>
                     </div>
                     <div className="price-row">
                       <span>Platform commission (15%)</span>
-                      <strong>${Number(pricePreview.commissionUnitPrice).toFixed(2)} / kg</strong>
+                      <strong>{Number(pricePreview.commissionUnitPrice).toFixed(2)} ₼ / kq</strong>
                     </div>
                     <div className="price-row">
                       <span>Logistics fee</span>
-                      <strong>${Number(pricePreview.logisticsUnitPrice).toFixed(2)} / kg</strong>
+                      <strong>{Number(pricePreview.logisticsUnitPrice).toFixed(2)} ₼ / kq</strong>
                     </div>
                     <div className="price-row price-row--final">
                       <span>Final unit price</span>
-                      <strong>${Number(pricePreview.finalUnitPrice).toFixed(2)} / kg</strong>
+                      <strong>{Number(pricePreview.finalUnitPrice).toFixed(2)} ₼ / kq</strong>
                     </div>
                     <div className="price-row price-row--total">
-                      <span>Order total ({quantity} kg)</span>
-                      <strong>${Number(pricePreview.totalPrice).toFixed(2)}</strong>
+                      <span>Cəmi ({quantity} kq)</span>
+                      <strong>{Number(pricePreview.totalPrice).toFixed(2)} ₼</strong>
                     </div>
                   </div>
                 )}
@@ -772,7 +773,7 @@ function App() {
                         onClick={buyNow}
                         disabled={loading || !pricePreview}
                       >
-                        {loading ? 'Processing…' : `⚡ Buy Now — $${pricePreview ? Number(pricePreview.totalPrice).toFixed(2) : '…'}`}
+                        {loading ? 'Gözləyin…' : `⚡ İndi al — ${pricePreview ? Number(pricePreview.totalPrice).toFixed(2) : '…'} ₼`}
                       </button>
                     </div>
                     <div className="action-row">
@@ -971,7 +972,7 @@ function App() {
                       <span>{item.productName}</span>
                       <span>{item.quantity} kg</span>
                       <span>{item.deliveryChoice === 'PARTNER_LOGISTICS' ? 'Partner logistics' : 'Direct contact'}</span>
-                      <strong>${item.totalPrice.toFixed(2)}</strong>
+                      <strong>{item.totalPrice.toFixed(2)} ₼</strong>
                       <button
                         type="button"
                         className="btn btn--ghost btn--sm"
@@ -981,7 +982,7 @@ function App() {
                   ))}
                 </div>
                 <div className="cart-summary">
-                  <strong className="cart-total">Cart total: ${cartTotal.toFixed(2)}</strong>
+                  <strong className="cart-total">Cəmi: {cartTotal.toFixed(2)} ₼</strong>
                   <button type="button" className="btn btn--primary" onClick={checkout} disabled={loading}>
                     {loading ? 'Placing orders…' : 'Place all orders →'}
                   </button>
@@ -1120,7 +1121,7 @@ function App() {
                         {order.status.replace(/_/g, ' ')}
                       </span>
                     </span>
-                    <strong>${Number(order.totalPrice).toFixed(2)}</strong>
+                    <strong>{Number(order.totalPrice).toFixed(2)} ₼</strong>
                     <span className="order-actions">
                       <button
                         type="button"
@@ -1166,8 +1167,8 @@ function App() {
                 <div className="inspect-grid">
                   <div className="inspect-field"><span>Product</span><strong>{selectedOrder.productName}</strong></div>
                   <div className="inspect-field"><span>Quantity</span><strong>{selectedOrder.quantity} kg</strong></div>
-                  <div className="inspect-field"><span>Unit price</span><strong>${Number(selectedOrder.finalUnitPrice).toFixed(2)} / kg</strong></div>
-                  <div className="inspect-field"><span>Total price</span><strong>${Number(selectedOrder.totalPrice).toFixed(2)}</strong></div>
+                  <div className="inspect-field"><span>Vahid qiymət</span><strong>{Number(selectedOrder.finalUnitPrice).toFixed(2)} ₼ / kq</strong></div>
+                  <div className="inspect-field"><span>Cəmi qiymət</span><strong>{Number(selectedOrder.totalPrice).toFixed(2)} ₼</strong></div>
                   <div className="inspect-field"><span>Delivery</span><strong>{selectedOrder.deliveryChoice === 'PARTNER_LOGISTICS' ? 'Partner logistics' : 'Direct contact'}</strong></div>
                   <div className="inspect-field"><span>Farmer phone</span><strong>{selectedOrder.farmerPhone}</strong></div>
                   <div className="inspect-field inspect-field--wide">
@@ -1195,7 +1196,7 @@ function App() {
                 <div className="inspect-actions">
                   {session.role === 'RESTAURANT' && selectedOrder.status === 'PENDING_PAYMENT' && (
                     <button type="button" className="btn btn--primary" onClick={() => payOrder(selectedOrder.orderId)} disabled={loading}>
-                      💳 Pay Now — ${Number(selectedOrder.totalPrice).toFixed(2)}
+                      💳 Ödə — {Number(selectedOrder.totalPrice).toFixed(2)} ₼
                     </button>
                   )}
                   {session.role === 'FARMER' && selectedOrder.status === 'PAID' && (
