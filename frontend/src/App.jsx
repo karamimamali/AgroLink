@@ -401,9 +401,9 @@ function App() {
 
       // Handle side effects
       if (data.actionType === 'LISTING_CREATED') {
-        await loadMarketplace()
         setView('marketplace')
         setStatusMsg('✅ Yeni elan marketpleysdə dərc edildi!')
+        loadMarketplace() // non-blocking refresh so nav is instant
       } else if (data.actionType === 'ORDER_PLACED') {
         await loadRoleData()
         setStatusMsg('✅ Order placed via chatbot!')
@@ -488,7 +488,7 @@ function App() {
           <button
             type="button"
             className={`nav-tab${view === 'marketplace' ? ' nav-tab--active' : ''}`}
-            onClick={() => setView('marketplace')}
+            onClick={() => { setView('marketplace'); loadMarketplace() }}
           >
             Marketplace
           </button>
